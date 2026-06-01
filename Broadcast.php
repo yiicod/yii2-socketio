@@ -21,7 +21,7 @@ use hyperia\socketio\events\EventSubInterface;
  */
 class Broadcast
 {
-    protected static $channels = [];
+    protected static array $channels = [];
 
     /**
      * Subscribe to event from client
@@ -31,10 +31,10 @@ class Broadcast
      *
      * @throws Exception
      */
-    public static function on(string $event, array $data)
+    public static function on(string $event, array $data): void
     {
         // Clear data
-        array_walk_recursive($data, function (&$item, $key) {
+        array_walk_recursive($data, function (&$item) {
             $item = HtmlPurifier::process($item);
         });
 
@@ -58,7 +58,7 @@ class Broadcast
      * @param string $handler
      * @param array $data
      */
-    public static function process(string $handler, array $data)
+    public static function process(string $handler, array $data): void
     {
         try {
             /** @var EventSubInterface|EventPolicyInterface $event */
@@ -89,7 +89,7 @@ class Broadcast
      *
      * @throws Exception
      */
-    public static function emit(string $event, array $data)
+    public static function emit(string $event, array $data): void
     {
         $eventClassName = self::getManager()->getList()[$event] ?? null;
         try {
@@ -133,7 +133,7 @@ class Broadcast
      *
      * @return string
      */
-    public static function channelName($name)
+    public static function channelName(string $name): string
     {
         return $name . self::getManager()->nsp;
     }
@@ -144,7 +144,7 @@ class Broadcast
      * @param string $channel
      * @param array $data
      */
-    public static function publish(string $channel, array $data)
+    public static function publish(string $channel, array $data): void
     {
         static::getDriver()->getConnection(true)->publish($channel, Json::encode($data));
     }
@@ -165,7 +165,6 @@ class Broadcast
             self::$channels = array_map(function ($channel) {
                 return static::channelName($channel);
             }, self::$channels);
-            //Yii::info(Json::encode(self::$channels));
         }
 
         return self::$channels;
@@ -174,7 +173,7 @@ class Broadcast
     /**
      * @return RedisDriver
      */
-    public static function getDriver()
+    public static function getDriver(): RedisDriver
     {
         return Yii::$app->broadcastDriver;
     }
@@ -182,7 +181,7 @@ class Broadcast
     /**
      * @return EventManager
      */
-    public static function getManager()
+    public static function getManager(): EventManager
     {
         return Yii::$app->broadcastEvents;
     }
