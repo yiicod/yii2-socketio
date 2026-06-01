@@ -2,6 +2,7 @@
 
 namespace hyperia\socketio\drivers;
 
+use Predis\Client;
 use yii\helpers\ArrayHelper;
 
 /**
@@ -26,12 +27,12 @@ class RedisDriver
     /**
      * Get predis connection
      *
-     * @return \Predis\Client
+     * @return Client
      */
-    public function getConnection($reset = false)
+    public function getConnection(bool $reset = false): ?Client
     {
         if (null === $this->connection || true === $reset) {
-            $this->connection = new \Predis\Client(ArrayHelper::merge([
+            $this->connection = new Client(ArrayHelper::merge([
                 'scheme' => 'tcp',
                 'read_write_timeout' => 0,
             ], [
@@ -44,7 +45,7 @@ class RedisDriver
         return $this->connection;
     }
 
-    public function getUrl()
+    public function getUrl(): string
     {
         return 'redis://' . $this->hostname . ':' . $this->port;
     }

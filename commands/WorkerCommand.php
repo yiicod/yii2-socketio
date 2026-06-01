@@ -1,61 +1,7 @@
 <?php
-
-//namespace hyperia\socketio\commands;
-//
-//use yii\console\Controller;
-//
-///**
-// * Class SocketIoCommand
-// * Run this daemon for listen socketio. Don't forget about run npm install in the folder "server".
-// *
-// * @package hyperia\socketio\commands
-// */
-//class WorkerCommand extends Controller
-//{
-//    use CommandTrait;
-//
-//    /**
-//     * @var string
-//     */
-//    public $defaultAction = 'work';
-//
-//    /**
-//     * @var int
-//     */
-//    public $delay = 15;
-//
-//    /**
-//     * @throws \Exception
-//     */
-//    public function actionWork()
-//    {
-//        $process = $this->nodejs();
-//        $process->disableOutput();
-//        $process->start();
-//
-//        while ($process->isRunning()) {
-//            try {
-//                $this->predis();
-//            } catch (\Throwable $e) {
-//                $process->stop(0);
-//                die('111');
-//                throw $e;
-//            }
-//        }
-//    }
-//
-//
-//    /**
-//     * @return FileOutput
-//     */
-//    protected function output($text)
-//    {
-//        $this->stdout($text);
-//    }
-//}
-
 namespace hyperia\socketio\commands;
 
+use Exception;
 use yii\console\Controller;
 
 /**
@@ -80,9 +26,9 @@ class WorkerCommand extends Controller
     /**
      * Node js listener.
      *
-     * @throws \Exception
+     * @throws Exception
      */
-    public function actionNodeJsServer()
+    public function actionNodeJsServer(): void
     {
         $process = $this->nodejs();
         $process->setTimeout(null);
@@ -93,9 +39,9 @@ class WorkerCommand extends Controller
     /**
      * Php listener
      *
-     * @throws \Exception
+     * @throws Exception
      */
-    public function actionPhpServer()
+    public function actionPhpServer(): void
     {
         while (true) {
             $this->predis();
@@ -103,9 +49,10 @@ class WorkerCommand extends Controller
     }
 
     /**
-     * @return FileOutput
+     * @param string $text
+     * @return void
      */
-    protected function output($text)
+    protected function output(string $text): void
     {
         $this->stdout($text);
     }
