@@ -2,38 +2,75 @@
 
 namespace hyperia\socketio;
 
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Process as SymfonyProcess;
 use Yii;
-use yii\helpers\HtmlPurifier;
 
 /**
  * Class Process
+ * Runs every client event in a separate "php yii socketio/process" process,
+ * with a limit of parallel processes.
  *
- * @package SfCod\SocketIoBundle
- */
-
-/**
- * Class Process
+ * The limit can be set (first match wins):
+ *  - by the "parallel" property, e.g. in Yii::$container definitions,
+ *  - by the env variable SOCKET_IO_PARALLEL,
+ *  - by the legacy env variable SOCKET_IO.PARALLEL,
+ *  - otherwise DEFAULT_PARALLEL is used.
  *
  * @package hyperia\socketio
  */
 class Process
 {
-    /**
-     * @var array
-     */
-    private static $_inWork = [];
+    public const DEFAULT_PARALLEL = 10;
 
     /**
-     * @var
+     * @var SymfonyProcess[]
+     */
+    private static array $_inWork = [];
+
+    /**
+     * @var string|null
      */
     public $yiiAlias;
+
+    /**
+     * Max number of parallel processes. Null = env variable or DEFAULT_PARALLEL.
+     *
+     * @var int|null
+     */
+    public ?int $parallel = null;
+
+    /**
+     * Max run time of one process in seconds. Longer running process is killed.
+     *
+     * @var float
+     */
+    public float $timeout = 10;
+
+    /**
+     * How long to wait (in microseconds) between checks when all slots are taken.
+     *
+     * @var int
+     */
+    public int $waitInterval = 10000;
 
     /**
      * @return int
      */
     public function getParallelEnv(): int
     {
-        return getenv('SOCKET_IO.PARALLEL') ? getenv('SOCKET_IO.PARALLEL') : 10;
+        if (null !== $this->parallel && $this->parallel > 0) {
+            return $this->parallel;
+        }
+
+        foreach (['SOCKET_IO_PARALLEL', 'SOCKET_IO.PARALLEL'] as $name) {
+            $value = (int)getenv($name);
+            if ($value > 0) {
+                return $value;
+            }
+        }
+
+        return self::DEFAULT_PARALLEL;
     }
 
     /**
@@ -42,14 +79,14 @@ class Process
      * @param string $handle
      * @param array $data
      *
-     * @return \Symfony\Component\Process\Process
+     * @return SymfonyProcess
      */
-    public function run(string $handle, array $data)
+    public function run(string $handle, array $data): SymfonyProcess
     {
         $this->inWork();
 
         while (count(self::$_inWork) >= $this->getParallelEnv()) {
-            usleep(100);
+            usleep($this->waitInterval);
 
             $this->inWork();
         }
@@ -58,12 +95,23 @@ class Process
     }
 
     /**
-     * In work processes
+     * Remove finished processes and kill processes running over the timeout
      */
-    private function inWork()
+    private function inWork(): void
     {
-        foreach (self::$_inWork as $i => $proccess) {
-            if (false === $proccess->isRunning()) {
+        foreach (self::$_inWork as $i => $process) {
+            try {
+                // isRunning() does not check the timeout, checkTimeout() stops the process when exceeded
+                $process->checkTimeout();
+            } catch (ProcessTimedOutException $e) {
+                Yii::error(sprintf(
+                    'Socket.io process killed after %ss timeout: %s',
+                    $this->timeout,
+                    $process->getCommandLine()
+                ), 'socket.io');
+            }
+
+            if (false === $process->isRunning()) {
                 unset(self::$_inWork[$i]);
             }
         }
@@ -75,9 +123,9 @@ class Process
      * @param string $handle
      * @param array $data
      *
-     * @return \Symfony\Component\Process\Process
+     * @return SymfonyProcess
      */
-    private function push(string $handle, array $data): \Symfony\Component\Process\Process
+    private function push(string $handle, array $data): SymfonyProcess
     {
         $cmd = 'php';
         $arguments = [
@@ -95,11 +143,11 @@ class Process
             }
         }
 
-        $process = new \Symfony\Component\Process\Process(
+        $process = new SymfonyProcess(
             array_merge([$cmd], $arguments),
             Yii::getAlias($this->yiiAlias)
         );
-        $process->setTimeout(10);
+        $process->setTimeout($this->timeout);
         $process->start();
 
         self::$_inWork[] = $process;

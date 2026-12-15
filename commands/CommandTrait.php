@@ -4,6 +4,7 @@ namespace hyperia\socketio\commands;
 
 use Predis\Connection\ConnectionException;
 use Symfony\Component\Process\Process;
+use Throwable;
 use Yii;
 use yii\helpers\ArrayHelper;
 use yii\helpers\Console;
@@ -15,7 +16,7 @@ trait CommandTrait
     /**
      * @var string
      */
-    public $server = 'locahost:1212';
+    public $server = 'localhost:1212';
 
     /**
      * [
@@ -41,6 +42,13 @@ trait CommandTrait
      * @var int
      */
     public $speedLimit = 3;
+
+    /**
+     * Max delay in seconds between redis reconnect attempts (delay doubles from 1s up to this value)
+     *
+     * @var int
+     */
+    public $reconnectMaxDelay = 30;
 
     /**
      * Process job by id and connection
@@ -96,7 +104,8 @@ trait CommandTrait
      */
     public function predis(): bool
     {
-        $pubSubLoop = function () {
+        $delay = 1;
+        $pubSubLoop = function () use (&$delay) {
             $client = Broadcast::getDriver()->getConnection(true);
 
             // Initialize a new pubsub consumer.
@@ -117,6 +126,8 @@ trait CommandTrait
                 switch ($message->kind) {
                     case 'subscribe':
                         $this->output("Subscribed to {$message->channel}\n");
+                        // Connected again, next reconnect starts with the shortest delay
+                        $delay = 1;
                         break;
                     case 'message':
                         if ('control_channel' == $message->channel) {
@@ -127,10 +138,20 @@ trait CommandTrait
                                 $this->output("Received an unrecognized command: {$message->payload}\n", Console::FG_RED);
                             }
                         } else {
-                            $payload = Json::decode($message->payload);
-                            $data = $payload['data'] ?? [];
+                            try {
+                                $payload = Json::decode($message->payload);
+                                $data = $payload['data'] ?? [];
 
-                            Broadcast::on($payload['name'], $data);
+                                Broadcast::on($payload['name'], $data);
+                            } catch (Throwable $e) {
+                                // One broken message must not stop the whole listener
+                                Yii::error(sprintf(
+                                    'Socket.io message on "%s" failed: %s, payload: %s',
+                                    $message->channel,
+                                    $e->getMessage(),
+                                    $message->payload
+                                ), 'socket.io');
+                            }
                         }
                         break;
                 }
@@ -142,11 +163,19 @@ trait CommandTrait
             unset($pubSub);
         };
 
-        // Auto recconnect on redis timeout
-        try {
-            $pubSubLoop();
-        } catch (ConnectionException) {
-            $pubSubLoop();
+        // Auto reconnect on redis timeout / connection loss, with growing delay
+        while (true) {
+            try {
+                $pubSubLoop();
+                break;
+            } catch (ConnectionException $e) {
+                $message = sprintf('Redis connection lost: %s. Reconnecting in %ds.', $e->getMessage(), $delay);
+                Yii::warning($message, 'socket.io');
+                $this->output($message . "\n", Console::FG_RED);
+
+                sleep($delay);
+                $delay = min($delay * 2, max(1, (int)$this->reconnectMaxDelay));
+            }
         }
 
         return true;

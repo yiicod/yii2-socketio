@@ -81,8 +81,9 @@ class RedisIO {
                                 data: data
                             }));
                     }
-                }else{
-                    throw new Error(util.format('Socket %s "can not get access/speed limit", nsp: %s, room: %s, name: %s, data: %s', socket.id, nsp, socket.roomIO.name(), name, JSON.stringify(data)));
+                } else {
+                    // Only drop the message, an exception here would end up in uncaughtException
+                    console.error(util.format('Socket %s "can not get access/speed limit", nsp: %s, room: %s, name: %s, data: %s', socket.id, nsp, socket.roomIO.name(), name, JSON.stringify(data)));
                 }
             });
         });

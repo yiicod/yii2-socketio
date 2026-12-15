@@ -3,12 +3,14 @@ const fs = require("fs");
 const logStream = fs.createWriteStream('/tmp/socketio-node-js-server.output.log', { flags: 'a' });
 const errorStream = fs.createWriteStream('/tmp/socketio-node-js-server.error.log', { flags: 'a' });
 
-console.log = (message) => {
-    logStream.write(`${new Date().toISOString()} - INFO - ${message}\n`);
+const util = require('util');
+
+console.log = (...messages) => {
+    logStream.write(`${new Date().toISOString()} - INFO - ${util.format(...messages)}\n`);
 };
 
-console.error = (message) => {
-    errorStream.write(`${new Date().toISOString()} - ERROR - ${message}\n`);
+console.error = (...messages) => {
+    errorStream.write(`${new Date().toISOString()} - ERROR - ${util.format(...messages)}\n`);
 };
 
 process.on('uncaughtException', (err, origin) => {
@@ -18,13 +20,8 @@ process.on('uncaughtException', (err, origin) => {
     );
 });
 
-process.on('unhandledRejection', (reason, promise) => {
-    const trace = stackTrace.parse(reason);
-    const file = trace[0].getFileName();
-    const line = trace[0].getLineNumber();
-    const column = trace[0].getColumnNumber();
-    console.error('Unhandled Rejection at:' + JSON.stringify(promise) + 'reason:' + reason);
-    console.error(`In file: ${file}, at line: ${line}, column: ${column}`);
+process.on('unhandledRejection', (reason) => {
+    console.error('Unhandled Rejection: ' + (reason && reason.stack ? reason.stack : reason));
 });
 
 const args = require('./bundles/args');

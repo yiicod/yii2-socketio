@@ -47,6 +47,8 @@ class Broadcast
         $eventClassName = self::getManager()->getList()[$event] ?? null;
         if (null === $eventClassName) {
             Yii::error(LoggerMessage::trace("Can not find $event", Json::encode($data)));
+
+            return;
         }
 
         Yii::$container->get(Process::class)->run($eventClassName, $data);
@@ -112,7 +114,7 @@ class Broadcast
 
             Yii::info(Json::encode([
                 'type' => 'emit',
-                'name' => $event,
+                'name' => $eventClassName::name(),
                 'data' => $data,
             ]), 'socket.io');
             foreach ($eventClassName::broadcastOn() as $channel) {

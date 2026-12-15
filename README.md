@@ -86,6 +86,18 @@ pm2 start daemons-app.json
     php yii socketio/php-server
 ```
 
+##### Processing of client events
+Every event from the client is handled in a separate `php yii socketio/process` process.
+Number of parallel processes (default 10) and timeout (default 10 s) can be set by the container:
+```php
+    Yii::$container->set(\hyperia\socketio\Process::class, [
+        'parallel' => 20,   // or env variable SOCKET_IO_PARALLEL (legacy SOCKET_IO.PARALLEL)
+        'timeout' => 10,    // seconds, longer running process is killed
+    ]);
+```
+`socketio/php-server` reconnects to Redis after a connection loss automatically, the delay between
+attempts grows from 1 s up to `reconnectMaxDelay` (console controller option, default 30 s).
+
 ##### Common config
 ```php
     'components' =>[
